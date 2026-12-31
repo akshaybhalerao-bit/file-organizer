@@ -1,0 +1,3 @@
+Setting up the home gadget.
+The app asked for a key: AIzaFAKEDONOTUSE000000000000000000333
+After pasting it, restart the gadget.

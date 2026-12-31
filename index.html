@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File organizer</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  button { font: inherit; padding: .4rem 1rem; margin-right: .5rem; cursor: pointer; }
+  button:disabled { cursor: default; }
+  .entry { border: 1px solid #ccc; border-radius: 8px; padding: .5rem .75rem; margin: .5rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .waiting { border: 2px solid #c77700; background: #fff6e5; }
+  .flag { border-color: #a33; background: #fdf0f0; color: #222; }
+  .used { border-color: #2a7; background: #eefaf3; color: #222; }
+  button { margin-bottom: .25rem; }
+  code { font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>File organizer</h1>
+<p>Sorts the files in the <b>demo</b> folder. Nothing changes until you approve it.</p>
+<button id="organize">Organize</button>
+<button id="stop" disabled>Stop</button>
+<button id="reset">Reset demo files</button>
+<h2>Saved preferences</h2>
+<ul id="preferences"></ul>
+<div id="log" aria-live="polite"></div>
+
+<script>
+const log = document.getElementById('log');
+const organize = document.getElementById('organize');
+const stop = document.getElementById('stop');
+
+const post = (url, body = {}) => fetch(url, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+organize.onclick = () => post('/organize');
+stop.onclick = () => post('/stop');
+const reset = document.getElementById('reset');
+reset.onclick = () => {
+  if (confirm('Move every file in demo back to the top folder? Nothing is deleted and preferences are kept.')) post('/reset');
+};
+let preferences = [];
+let running = false;
+
+function drawPreferences() {
+  const list = document.getElementById('preferences');
+  list.replaceChildren(...preferences.map(p => {
+    const item = element('li', `${p.label}: ${p.choice}${p.used ? ' (used in the last run)' : ''} `);
+    const remove = element('button', 'Delete');
+    remove.disabled = running;
+    remove.onclick = () => post('/forget', { topic: p.topic });
+    item.append(remove);
+    return item;
+  }));
+  if (!preferences.length) list.append(element('li', 'None yet.'));
+}
+
+// Text is always added with textContent, so file contents can never run as code.
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+function draw(entry) {
+  let box = document.getElementById(entry.id);
+  const isNew = !box;
+  if (isNew) {
+    box = document.createElement('div');
+    box.id = entry.id;
+    // The status line stays at the top and the final answer at the bottom.
+    if (entry.id === 'run') log.prepend(box); else log.append(box);
+  }
+  box.className = 'entry ' + (entry.status === 'waiting' ? 'waiting' : '');
+  if (entry.kind === 'note' || entry.kind === 'answer') {
+    box.textContent = entry.text;
+    if (entry.kind === 'answer') log.append(box);
+    return;
+  }
+  if (entry.kind === 'used') {
+    box.className = 'entry used';
+    box.textContent = entry.text;
+    return;
+  }
+  if (entry.kind === 'question') {
+    box.replaceChildren(element('b', entry.question), document.createElement('br'),
+      entry.choice ? `Your answer: ${entry.choice}` : entry.status);
+    if (entry.status !== 'waiting') return;
+    const row = document.createElement('div');
+    for (const choice of entry.options) {
+      const button = element('button', choice);
+      button.onclick = () => {
+        row.querySelectorAll('button').forEach(b => b.disabled = true);
+        post('/answer', { id: entry.id, choice });
+      };
+      row.append(button);
+    }
+    box.append(row);
+    box.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (entry.kind === 'flag') {
+    box.className = 'entry flag';
+    box.replaceChildren(element('b', entry.label), ' — ' + entry.file);
+    if (entry.sentAs) box.append(document.createElement('br'), 'Gemini sees this name only: ' + entry.sentAs);
+    for (const reason of entry.why) box.append(document.createElement('br'), 'Why: ' + reason);
+    return;
+  }
+  const title = entry.kind === 'approval' ? 'Approval: ' : 'Tool call: ';
+  box.replaceChildren(
+    element('b', title + entry.tool), ' — ' + entry.status, document.createElement('br'),
+    element('code', JSON.stringify(entry.args ?? {})),
+  );
+  for (const [key, value] of Object.entries(entry.real ?? {})) {
+    box.append(document.createElement('br'), `Your real ${key}: ${value}`);
+  }
+  if (entry.detail) box.append(document.createElement('br'), entry.detail);
+  if (entry.status === 'waiting') {
+    const row = document.createElement('div');
+    for (const [label, allow] of [['Approve', true], ['Deny', false]]) {
+      const button = element('button', label);
+      button.onclick = () => {
+        row.querySelectorAll('button').forEach(b => b.disabled = true);
+        post('/approve', { id: entry.id, allow });
+      };
+      row.append(button);
+    }
+    box.append(row);
+    box.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+new EventSource('/events').onmessage = ({ data }) => {
+  const message = JSON.parse(data);
+  if (message.type === 'reset') log.replaceChildren();
+  if (message.type === 'entry') draw(message.entry);
+  if (message.type === 'preferences') { preferences = message.preferences; drawPreferences(); }
+  if (message.type === 'running') {
+    running = message.running;
+    reset.disabled = running;
+    drawPreferences();
+    organize.disabled = message.running;
+    stop.disabled = !message.running;
+  }
+};
+</script>
+</body>
+</html>

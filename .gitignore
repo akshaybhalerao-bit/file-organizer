@@ -1,0 +1,14 @@
+# Libraries
+node_modules/
+
+# App state: saved preferences and session history
+.state/
+
+# Environment files, which can hold secrets
+.env
+.env.*
+*.env
+
+# Key files and logs
+*.key
+*.log

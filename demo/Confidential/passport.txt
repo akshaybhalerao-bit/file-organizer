@@ -1,0 +1,5 @@
+PASSPORT (FAKE SAMPLE)
+Name: Testy Mcfakeface
+Passport No: X0000000X
+NRIC: S0000000X
+Date of birth: 01 Jan 1900
