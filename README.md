@@ -81,3 +81,5 @@ This was built with an AI coding assistant (Claude Code), in stages: a basic age
 - **[OpenWorker](https://github.com/andrewyng/openworker)**: the Harness SDK and the builder skill in `.claude/skills/`, MIT License. `file-tools.mjs` and `organizer-gemini.mjs` started from the skill's example scripts.
 
 The copyright and permission notice for that material is in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
+
+This is a personal learning project, not affiliated with or endorsed by DeepLearning.AI or OpenWorker.
